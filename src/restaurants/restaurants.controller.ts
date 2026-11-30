@@ -36,6 +36,7 @@ import { WorkerRole } from 'src/workers/enum/worker-role.enum';
 import { PaginationQueryDto } from 'src/common/dto/pagination-query.dto';
 import { PaginatedResponse } from 'src/common/interface/paginated-response.interface';
 import { ApiPaginatedResponse } from 'src/common/decorator/api-paginated-response.decorator';
+import { SearchRestaurantsQueryDto } from './reservations/dto/search-restaurants-query.dto';
 
 @ApiTags('Restaurants')
 @Controller('restaurants')
@@ -69,6 +70,20 @@ export class RestaurantsController {
     @CurrentUser() user: AuthUser,
   ): Promise<ResponseRestaurantDto> {
     return this.restaurantsService.create(user.userId, dto);
+  }
+
+  @ApiOperation({ summary: 'Search restaurants' })
+  @ApiPaginatedResponse(ResponseRestaurantDto, 'Restaurants found')
+  @ApiQuery({ name: 'page', required: false, type: Number })
+  @ApiQuery({ name: 'limit', required: false, type: Number })
+  @ApiQuery({ name: 'name', required: false, type: String })
+  @ApiQuery({ name: 'city', required: false, type: String })
+  @ApiQuery({ name: 'country', required: false, type: String })
+  @Get('search')
+  search(
+    @Query() query: SearchRestaurantsQueryDto,
+  ): Promise<PaginatedResponse<ResponseRestaurantDto>> {
+    return this.restaurantsService.search(query);
   }
 
   @ApiOperation({ summary: 'Get all restaurants' })

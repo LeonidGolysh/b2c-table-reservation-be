@@ -20,6 +20,7 @@ import { OnboardingStatus } from './enum/onboarding-status.enum';
 import { AccountKind } from 'src/auth/enum/account-kind.enum';
 import { WorkerRole } from 'src/workers/enum/worker-role.enum';
 import type { AuthUser } from 'src/auth/strategies/jwt/interface/user.request.interface';
+import { SearchRestaurantsQueryDto } from './reservations/dto/search-restaurants-query.dto';
 
 // Relations needed to build a ResponseRestaurantDto.
 const RESPONSE_RELATIONS: FindOptionsRelations<Restaurant> = {
@@ -276,5 +277,50 @@ export class RestaurantsService {
     return {
       message: 'Restaurant deleted successfully',
     };
+  }
+
+  async search(
+    query: SearchRestaurantsQueryDto,
+  ): Promise<PaginatedResponse<ResponseRestaurantDto>> {
+    const { name, city, country } = query;
+
+    const queryBuilder = this.restaurantRepository
+      .createQueryBuilder('restaurant')
+      .leftJoinAndSelect('restaurant.owner', 'owner')
+      .leftJoinAndSelect('restaurant.subscriptions', 'subscriptions')
+      .leftJoinAndSelect('restaurant.addresses', 'address')
+      .where('restaurant.isActive = :isActive', { isActive: true });
+
+    if (name?.trim()) {
+      queryBuilder.andWhere('restaurant.name ILIKE :name', {
+        name: `%${name.trim()}%`,
+      });
+    }
+
+    if (city?.trim()) {
+      queryBuilder.andWhere('address.city ILIKE :city', {
+        city: `%${city.trim()}%`,
+      });
+    }
+
+    if (country?.trim()) {
+      queryBuilder.andWhere('address.country ILIKE :country', {
+        country: `%${country.trim()}%`,
+      });
+    }
+
+    queryBuilder.distinct(true).orderBy('restaurant.id', 'ASC');
+
+    const { skip, take } = getPaginationOptions(query);
+
+    queryBuilder.skip(skip).take(take);
+
+    const [restaurants, total] = await queryBuilder.getManyAndCount();
+
+    return toPaginatedResponse(
+      restaurants.map((restaurant) => this.mapToResponse(restaurant)),
+      total,
+      query,
+    );
   }
 }
