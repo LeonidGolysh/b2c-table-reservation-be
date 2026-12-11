@@ -39,6 +39,7 @@ import { Roles } from 'src/auth/decorator/roles.decorator';
 import { WorkerRole } from 'src/workers/enum/worker-role.enum';
 import { CurrentUser } from 'src/auth/decorator/current-user.decorator';
 import type { AuthUser } from 'src/auth/strategies/jwt/interface/user.request.interface';
+import { CheckInReservationDto } from './dto/check-in-reservation.dto';
 
 // Guests book without an account; everything else is for the restaurant's
 // owner and employees.
@@ -178,5 +179,17 @@ export class ReservationsController {
       dto.status,
       user,
     );
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(WorkerRole.OWNER, WorkerRole.MANAGER, WorkerRole.STAFF)
+  @ApiBearerAuth()
+  @Post('check-in')
+  async checkIn(
+    @Param('restaurantId', ParseIntPipe) restaurantId: number,
+    @Body() dto: CheckInReservationDto,
+    @CurrentUser() user: AuthUser,
+  ): Promise<ResponseReservationDto> {
+    return this.reservationsService.checkIn(restaurantId, dto.token, user);
   }
 }

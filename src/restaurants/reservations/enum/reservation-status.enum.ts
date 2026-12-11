@@ -3,5 +3,6 @@ export enum ReservationStatus {
   CONFIRMED = 'CNF',
   CANCELED = 'CAN',
   COMPLETED = 'CMP',
+  CHECKED_IN = 'CHK',
   NO_SHOW = 'NOS',
 }

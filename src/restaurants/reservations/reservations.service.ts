@@ -39,6 +39,7 @@ const MAX_TABLES_PER_RESERVATION = 8;
 const ACTIVE_STATUSES = [
   ReservationStatus.PENDING,
   ReservationStatus.CONFIRMED,
+  ReservationStatus.CHECKED_IN,
 ];
 
 const ALLOWED_STATUS_TRANSITIONS: Record<
@@ -51,10 +52,12 @@ const ALLOWED_STATUS_TRANSITIONS: Record<
     ReservationStatus.NO_SHOW,
   ],
   [ReservationStatus.CONFIRMED]: [
+    ReservationStatus.CHECKED_IN,
     ReservationStatus.CANCELED,
     ReservationStatus.COMPLETED,
     ReservationStatus.NO_SHOW,
   ],
+  [ReservationStatus.CHECKED_IN]: [ReservationStatus.COMPLETED],
   [ReservationStatus.CANCELED]: [],
   [ReservationStatus.COMPLETED]: [],
   [ReservationStatus.NO_SHOW]: [],
@@ -561,5 +564,42 @@ export class ReservationsService {
     );
 
     await repository.save(assignments);
+  }
+
+  async checkIn(
+    restaurantId: number,
+    token: string,
+    actor: AuthUser,
+  ): Promise<ResponseReservationDto> {
+    await this.restaurantsService.findAccessibleOrThrow(restaurantId, actor);
+
+    const tokenHash = createHash('sha256').update(token).digest('hex');
+
+    const reservation = await this.dataSource.transaction(async (manager) => {
+      const repository = manager.getRepository(Reservation);
+
+      const reservation = await repository
+        .createQueryBuilder('reservation')
+        .innerJoin('reservation.restaurant', 'restaurant')
+        .where('reservation.checkInTokenHash = :tokenHash', { tokenHash })
+        .andWhere('restaurant.id = :restaurantId', { restaurantId })
+        .setLock('pessimistic_write')
+        .getOne();
+
+      if (!reservation) {
+        throw new NotFoundException('Reservation not found');
+      }
+
+      if (reservation.status !== ReservationStatus.CONFIRMED) {
+        throw new BadRequestException('Reservation cannot be checked in');
+      }
+
+      reservation.status = ReservationStatus.CHECKED_IN;
+      await repository.save(reservation);
+
+      return this.findReservationWithRelations(manager, reservation.id);
+    });
+
+    return toResponseReservationDto(reservation);
   }
 }
