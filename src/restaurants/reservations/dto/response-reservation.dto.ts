@@ -9,8 +9,11 @@ export class ResponseReservationDto {
   @ApiProperty({ example: 1 })
   restaurantId: number;
 
-  @ApiProperty({ example: 'John Doe' })
+  @ApiProperty({ example: 'John' })
   customerName: string;
+
+  @ApiProperty({ example: 'Doe' })
+  customerLastName: string;
 
   @ApiProperty({ example: 'johndoe@example.com' })
   customerEmail: string;

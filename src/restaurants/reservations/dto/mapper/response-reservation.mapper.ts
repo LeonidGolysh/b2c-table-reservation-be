@@ -8,6 +8,7 @@ export function toResponseReservationDto(
     id: reservation.id,
     restaurantId: reservation.restaurant.id,
     customerName: reservation.customerName,
+    customerLastName: reservation.customerLastName,
     customerEmail: reservation.customerEmail,
     customerPhone: reservation.customerPhone,
     guestsCount: reservation.guestsCount,

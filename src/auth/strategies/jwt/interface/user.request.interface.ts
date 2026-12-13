@@ -21,3 +21,7 @@ export interface AuthUser {
 export interface RequestWithUser extends Request {
   user: AuthUser;
 }
+
+export interface RequestWithOptionalUser extends Request {
+  user: AuthUser | null;
+}

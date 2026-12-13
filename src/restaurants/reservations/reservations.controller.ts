@@ -9,6 +9,7 @@ import {
   Patch,
   Post,
   Query,
+  Req,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -38,8 +39,12 @@ import { RolesGuard } from 'src/auth/guards/roles.guard';
 import { Roles } from 'src/auth/decorator/roles.decorator';
 import { WorkerRole } from 'src/workers/enum/worker-role.enum';
 import { CurrentUser } from 'src/auth/decorator/current-user.decorator';
-import type { AuthUser } from 'src/auth/strategies/jwt/interface/user.request.interface';
+import type {
+  AuthUser,
+  RequestWithOptionalUser,
+} from 'src/auth/strategies/jwt/interface/user.request.interface';
 import { CheckInReservationDto } from './dto/check-in-reservation.dto';
+import { OptionalJwtAuthGuard } from 'src/auth/guards/account-kind.guard';
 
 // Guests book without an account; everything else is for the restaurant's
 // owner and employees.
@@ -91,7 +96,7 @@ export class ReservationsController {
   @ApiOperation({
     summary: 'Create a reservation',
     description:
-      'Creates a reservation and automatically assigns available tables.',
+      'Creates a reservation and automatically assigns available tables. JWT token is optional; without a token, a user without an account will be used.',
   })
   @ApiParam({
     name: 'restaurantId',
@@ -109,12 +114,15 @@ export class ReservationsController {
   })
   @ApiNotFoundResponse({ description: 'Restaurant not found' })
   @ApiConflictResponse({ description: 'No suitable tables are available' })
+  @UseGuards(OptionalJwtAuthGuard)
+  @ApiBearerAuth()
   @Post()
   async create(
     @Param('restaurantId', ParseIntPipe) restaurantId: number,
     @Body() dto: CreateReservationDto,
+    @Req() req: RequestWithOptionalUser,
   ): Promise<ResponseReservationDto> {
-    return this.reservationsService.create(restaurantId, dto);
+    return this.reservationsService.create(restaurantId, dto, req.user ?? null);
   }
 
   @ApiOperation({
