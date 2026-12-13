@@ -27,6 +27,8 @@ import {
 import { PaginatedResponse } from 'src/common/interface/paginated-response.interface';
 import { RestaurantsService } from '../restaurants.service';
 import type { AuthUser } from 'src/auth/strategies/jwt/interface/user.request.interface';
+import { User } from 'src/users/user.entity';
+import { AccountKind } from 'src/auth/enum/account-kind.enum';
 
 const DEFAULT_DURATION_MINUTES = 120;
 const DEFAULT_BUFFER_MINUTES = 60;
@@ -133,12 +135,28 @@ export class ReservationsService {
   async create(
     restaurantId: number,
     dto: CreateReservationDto,
+    user: AuthUser | null = null,
   ): Promise<ResponseReservationDto> {
     const startTime = this.validateStartTime(dto.startTime);
     const { token: checkInToken, hash: checkInTokenHash } =
       this.generateCheckInToken();
 
     const reservation = await this.dataSource.transaction(async (manager) => {
+      let account: User | null = null;
+
+      if (user?.kind === AccountKind.USER) {
+        account = await manager.getRepository(User).findOne({
+          where: { id: user.userId },
+          relations: {
+            reservations: true,
+          },
+        });
+
+        if (!account) {
+          throw new NotFoundException('User not found');
+        }
+      }
+
       const restaurant = await this.findRestaurant(manager, restaurantId);
 
       const tables = await this.allocateTables(manager, {
@@ -153,6 +171,7 @@ export class ReservationsService {
       const reservation = await reservationRepository.save(
         reservationRepository.create({
           customerName: dto.customerName,
+          customerLastName: dto.customerLastName,
           customerEmail: dto.customerEmail,
           customerPhone: dto.customerPhone,
           guestsCount: dto.guestsCount,
@@ -161,6 +180,7 @@ export class ReservationsService {
           bufferMinutes: DEFAULT_BUFFER_MINUTES,
           status: ReservationStatus.CONFIRMED,
           restaurant,
+          user: account,
           checkInTokenHash,
         }),
       );

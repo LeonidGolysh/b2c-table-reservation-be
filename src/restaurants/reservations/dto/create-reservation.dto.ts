@@ -11,11 +11,17 @@ import {
 } from 'class-validator';
 
 export class CreateReservationDto {
-  @ApiProperty({ example: 'John Doe' })
+  @ApiProperty({ example: 'John' })
   @IsString()
   @MinLength(2)
-  @MaxLength(100)
+  @MaxLength(50)
   customerName: string;
+
+  @ApiProperty({ example: 'Doe' })
+  @IsString()
+  @MinLength(2)
+  @MaxLength(50)
+  customerLastName: string;
 
   @ApiProperty({ example: 'johndoe@example.com' })
   @IsEmail()
