@@ -18,6 +18,7 @@ import {
   ApiBody,
   ApiConflictResponse,
   ApiCreatedResponse,
+  ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -63,6 +64,12 @@ export class ReservationsController {
   @ApiPaginatedResponse(ResponseReservationDto)
   @ApiQuery({ name: 'page', required: false, type: Number })
   @ApiQuery({ name: 'limit', required: false, type: Number })
+  @ApiBadRequestResponse({ description: 'Invalid pagination parameters' })
+  @ApiUnauthorizedResponse({ description: 'User is not authenticated' })
+  @ApiForbiddenResponse({
+    description: 'User does not have the required role',
+  })
+  @ApiNotFoundResponse({ description: 'Restaurant not found' })
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(WorkerRole.OWNER, WorkerRole.MANAGER, WorkerRole.STAFF)
   @ApiBearerAuth()
@@ -79,7 +86,11 @@ export class ReservationsController {
   @ApiParam({ name: 'restaurantId', type: Number })
   @ApiParam({ name: 'reservationId', type: Number })
   @ApiOkResponse({ type: ResponseReservationDto })
-  @ApiNotFoundResponse({ description: 'Reservation not found' })
+  @ApiUnauthorizedResponse({ description: 'User is not authenticated' })
+  @ApiForbiddenResponse({
+    description: 'User does not have the required role',
+  })
+  @ApiNotFoundResponse({ description: 'Restaurant or reservation not found' })
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(WorkerRole.OWNER, WorkerRole.MANAGER, WorkerRole.STAFF)
   @ApiBearerAuth()
@@ -96,7 +107,7 @@ export class ReservationsController {
   @ApiOperation({
     summary: 'Create a reservation',
     description:
-      'Creates a reservation and automatically assigns available tables. JWT token is optional; without a token, a user without an account will be used.',
+      'Creates a reservation and automatically assigns available tables, then emails the guest a confirmation with a check-in QR code. JWT token is optional: with a customer token the reservation is linked to that account (see GET /reservations/my); without a token, or with an invalid one, it is created as a guest reservation.',
   })
   @ApiParam({
     name: 'restaurantId',
@@ -112,7 +123,7 @@ export class ReservationsController {
   @ApiBadRequestResponse({
     description: 'Invalid reservation data or start time',
   })
-  @ApiNotFoundResponse({ description: 'Restaurant not found' })
+  @ApiNotFoundResponse({ description: 'Restaurant or user not found' })
   @ApiConflictResponse({ description: 'No suitable tables are available' })
   @UseGuards(OptionalJwtAuthGuard)
   @ApiBearerAuth()
@@ -145,7 +156,10 @@ export class ReservationsController {
     description: 'Invalid update data',
   })
   @ApiUnauthorizedResponse({ description: 'User is not authenticated' })
-  @ApiNotFoundResponse({ description: 'Reservation not found' })
+  @ApiForbiddenResponse({
+    description: 'User does not have the required role',
+  })
+  @ApiNotFoundResponse({ description: 'Restaurant or reservation not found' })
   @ApiConflictResponse({
     description: 'Reservation cannot be updated or tables are unavailable',
   })
@@ -168,8 +182,19 @@ export class ReservationsController {
   }
 
   @ApiOperation({ summary: 'Update reservation status' })
-  @ApiOkResponse({ type: ResponseReservationDto })
-  @ApiNotFoundResponse({ description: 'Reservation not found' })
+  @ApiParam({ name: 'restaurantId', type: Number, example: 1 })
+  @ApiParam({ name: 'reservationId', type: Number, example: 1 })
+  @ApiBody({ type: UpdateReservationStatusDto })
+  @ApiOkResponse({
+    type: ResponseReservationDto,
+    description: 'Reservation status updated successfully',
+  })
+  @ApiBadRequestResponse({ description: 'Invalid status value' })
+  @ApiUnauthorizedResponse({ description: 'User is not authenticated' })
+  @ApiForbiddenResponse({
+    description: 'User does not have the required role',
+  })
+  @ApiNotFoundResponse({ description: 'Restaurant or reservation not found' })
   @ApiConflictResponse({ description: 'Invalid status transition' })
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(WorkerRole.OWNER, WorkerRole.MANAGER, WorkerRole.STAFF)
@@ -189,6 +214,34 @@ export class ReservationsController {
     );
   }
 
+  @ApiOperation({
+    summary: 'Check in a reservation',
+    description:
+      'Checks in a guest using the token from the QR code in the reservation email. Only CONFIRMED reservations of this restaurant can be checked in; the status becomes CHECKED_IN.',
+  })
+  @ApiParam({
+    name: 'restaurantId',
+    type: Number,
+    description: 'Restaurant ID',
+    example: 1,
+  })
+  @ApiBody({ type: CheckInReservationDto })
+  @ApiCreatedResponse({
+    type: ResponseReservationDto,
+    description: 'Reservation checked in successfully',
+  })
+  @ApiBadRequestResponse({
+    description:
+      'Invalid token format, or the reservation is not in CONFIRMED status',
+  })
+  @ApiUnauthorizedResponse({ description: 'User is not authenticated' })
+  @ApiForbiddenResponse({
+    description: 'User does not have the required role',
+  })
+  @ApiNotFoundResponse({
+    description:
+      'Restaurant not found or not accessible, or no reservation matches the token',
+  })
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(WorkerRole.OWNER, WorkerRole.MANAGER, WorkerRole.STAFF)
   @ApiBearerAuth()
