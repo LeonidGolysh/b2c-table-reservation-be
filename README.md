@@ -9,7 +9,8 @@ Built with NestJS, PostgreSQL, Redis/BullMQ and Stripe.
 - **Two account types** – guests (`users`) and business accounts (`workers`) live in separate tables with separate auth endpoints. The JWT carries the account kind, so every access check looks at both kind and id.
 - **Worker roles** – `ADMIN` (platform admin, created by a seed script), `OWNER`, `MANAGER`, `STAFF`.
 - **Restaurants** – onboarding flow (`IN_PROGRESS -> PAYMENT_PENDING -> COMPLETED`), addresses, tables, employees and guest reviews.
-- **Reservations** – statuses `PENDING`, `CONFIRMED`, `CANCELED`, `COMPLETED`, `NO_SHOW`, with confirmation emails.
+- **Reservations** – automatic table assignment, statuses `PENDING`, `CONFIRMED`, `CHECKED_IN`, `CANCELED`, `COMPLETED`, `NO_SHOW`. Guests can book with or without an account; a booking made while logged in is linked to the customer account and listed under `GET /reservations/my`.
+- **QR check-in** – the confirmation email contains a QR code with a one-time check-in link; restaurant staff check the guest in with that token.
 - **Subscriptions & billing** – `TEST` and `MONTHLY` plans, manual or auto renewal, Stripe Checkout and webhooks, payment history.
 - **Background jobs** – BullMQ queues on Redis for subscription expiry, renewal, payment reminders and outgoing mail.
 - **Email** – Nodemailer over Gmail SMTP; every sent email is logged in the database.
@@ -35,7 +36,7 @@ Built with NestJS, PostgreSQL, Redis/BullMQ and Stripe.
 
 - Node.js 22+
 - Docker and Docker Compose
-- A Stripe account (test mode) and the [Stripe CLI](https://docs.stripe.com/stripe-cli) for webhooks
+- A Stripe account (test mode) and the [Stripe CLI](https://docs.stripe.com/stripe-cli) v1.56+ for webhooks
 - A Gmail account with an [app password](https://support.google.com/accounts/answer/185833) for sending email
 
 ### Setup
@@ -92,12 +93,16 @@ The API runs on `http://localhost:3000` (override with `PORT`).
 
 ## Stripe webhooks (local development)
 
-Forward Stripe events to the local API with the Stripe CLI:
+Forward Stripe events to the local API with the Stripe CLI (v1.56+, check with `stripe version`):
 
 ```bash
 stripe login
-stripe listen --forward-to localhost:3000/stripe/webhook
+stripe listen \
+  --events checkout.session.completed,checkout.session.expired,invoice.payment_succeeded,invoice.payment_failed \
+  --forward-to localhost:3000/stripe/webhook
 ```
+
+`--events` forwards only the events the API handles, instead of every event on the account.
 
 Copy the `whsec_...` secret it prints into `STRIPE_WEBHOOK_SECRET` and restart the app.
 
@@ -116,7 +121,8 @@ Use the **Authorize** button with a token from one of the login endpoints.
 | `/users`                                   | Guest user management                               |
 | `/restaurants`                             | Restaurants and addresses                           |
 | `/restaurants/:restaurantId/tables`        | Restaurant tables                                   |
-| `/restaurants/:restaurantId/reservations`  | Table reservations                                  |
+| `/restaurants/:restaurantId/reservations`  | Table reservations, status changes and QR check-in  |
+| `/reservations/my`                         | Reservations of the logged-in customer              |
 | `/restaurants/:restaurantId/employees`     | Managers and staff                                  |
 | `/restaurants/:restaurantId/reviews`       | Guest reviews                                       |
 | `/subscriptions`                           | Create, activate and expire subscriptions           |
@@ -124,6 +130,134 @@ Use the **Authorize** button with a token from one of the login endpoints.
 | `/stripe`                                  | Stripe webhook endpoint                             |
 | `/emails`                                  | Email log and manual sends                          |
 | `/health`                                  | Health check (Postgres + Redis)                     |
+
+### Endpoints
+
+Access legend: **Public** – no token; **Customer** – guest account (`users`); **Worker** – any business account; role names (`OWNER`, `MANAGER`, `STAFF`, `ADMIN`) – business accounts with that role. Paginated lists accept `?page=` and `?limit=` (max 100).
+
+<details>
+<summary><b>Auth</b> – <code>/auth</code></summary>
+
+| Method | Path                      | Access   | Description                                           |
+| ------ | ------------------------- | -------- | ----------------------------------------------------- |
+| `POST` | `/auth/register`          | Public   | Register a customer account                           |
+| `POST` | `/auth/login`             | Public   | Log in as a customer                                  |
+| `GET`  | `/auth/me`                | Customer | Current customer profile                              |
+| `POST` | `/auth/business/register` | Public   | Register a restaurant owner                           |
+| `POST` | `/auth/business/login`    | Public   | Log in as a business account (owner, employee, admin) |
+| `GET`  | `/auth/business/me`       | Worker   | Current business account profile                      |
+
+</details>
+
+<details>
+<summary><b>Users</b> – <code>/users</code></summary>
+
+| Method   | Path         | Access                 | Description               |
+| -------- | ------------ | ---------------------- | ------------------------- |
+| `POST`   | `/users`     | `ADMIN`                | Create a customer account |
+| `GET`    | `/users`     | `ADMIN`                | List customer accounts    |
+| `GET`    | `/users/:id` | `ADMIN`                | Get a customer account    |
+| `PUT`    | `/users/:id` | Any token, own account | Update a customer account |
+| `DELETE` | `/users/:id` | `ADMIN`                | Delete a customer account |
+
+</details>
+
+<details>
+<summary><b>Restaurants</b> – <code>/restaurants</code></summary>
+
+| Method   | Path                  | Access           | Description                    |
+| -------- | --------------------- | ---------------- | ------------------------------ |
+| `POST`   | `/restaurants`        | `OWNER`          | Create a restaurant            |
+| `GET`    | `/restaurants/search` | Public           | Search restaurants (paginated) |
+| `GET`    | `/restaurants`        | Public           | List restaurants (paginated)   |
+| `GET`    | `/restaurants/:id`    | Public           | Get a restaurant               |
+| `PUT`    | `/restaurants/:id`    | `OWNER`, `ADMIN` | Update a restaurant            |
+| `DELETE` | `/restaurants/:id`    | `OWNER`, `ADMIN` | Delete a restaurant            |
+
+</details>
+
+<details>
+<summary><b>Tables</b> – <code>/restaurants/:restaurantId/tables</code></summary>
+
+| Method   | Path                                         | Access                      | Description             |
+| -------- | -------------------------------------------- | --------------------------- | ----------------------- |
+| `GET`    | `/restaurants/:restaurantId/tables`          | `OWNER`, `MANAGER`, `STAFF` | List tables (paginated) |
+| `GET`    | `/restaurants/:restaurantId/tables/:tableId` | `OWNER`, `MANAGER`, `STAFF` | Get a table             |
+| `POST`   | `/restaurants/:restaurantId/tables`          | `OWNER`, `MANAGER`          | Create a table          |
+| `PUT`    | `/restaurants/:restaurantId/tables/:tableId` | `OWNER`, `MANAGER`          | Update a table          |
+| `DELETE` | `/restaurants/:restaurantId/tables/:tableId` | `OWNER`, `MANAGER`          | Delete a table          |
+
+</details>
+
+<details>
+<summary><b>Reservations</b> – <code>/restaurants/:restaurantId/reservations</code>, <code>/reservations/my</code></summary>
+
+| Method  | Path                                                            | Access                      | Description                                                             |
+| ------- | --------------------------------------------------------------- | --------------------------- | ----------------------------------------------------------------------- |
+| `POST`  | `/restaurants/:restaurantId/reservations`                       | Public, token optional      | Create a reservation; with a customer token it is linked to the account |
+| `GET`   | `/restaurants/:restaurantId/reservations`                       | `OWNER`, `MANAGER`, `STAFF` | List the restaurant's reservations (paginated)                          |
+| `GET`   | `/restaurants/:restaurantId/reservations/:reservationId`        | `OWNER`, `MANAGER`, `STAFF` | Get a reservation                                                       |
+| `PATCH` | `/restaurants/:restaurantId/reservations/:reservationId`        | `OWNER`, `MANAGER`, `STAFF` | Update details; tables are reassigned if time or guests change          |
+| `PATCH` | `/restaurants/:restaurantId/reservations/:reservationId/status` | `OWNER`, `MANAGER`, `STAFF` | Change the status                                                       |
+| `POST`  | `/restaurants/:restaurantId/reservations/check-in`              | `OWNER`, `MANAGER`, `STAFF` | Check in a `CONFIRMED` reservation by its QR token                      |
+| `GET`   | `/reservations/my`                                              | Customer                    | The customer's own reservations, newest first (paginated)               |
+
+**Check-in flow:** on creation the API generates a random token, stores only its SHA-256 hash and emails the guest a QR code pointing to `${FRONTEND_URL}/staff/check-in?token=<token>`. The staff frontend sends that token as `{ "token": "<64-char token>" }` to the check-in endpoint, which moves the reservation from `CONFIRMED` to `CHECKED_IN`.
+
+</details>
+
+<details>
+<summary><b>Employees</b> – <code>/restaurants/:restaurantId/employees</code></summary>
+
+| Method   | Path                                               | Access  | Description                       |
+| -------- | -------------------------------------------------- | ------- | --------------------------------- |
+| `POST`   | `/restaurants/:restaurantId/employees`             | `OWNER` | Create a manager or staff account |
+| `GET`    | `/restaurants/:restaurantId/employees`             | `OWNER` | List employees (paginated)        |
+| `DELETE` | `/restaurants/:restaurantId/employees/:employeeId` | `OWNER` | Remove an employee                |
+
+</details>
+
+<details>
+<summary><b>Reviews</b> – <code>/restaurants/:restaurantId/reviews</code></summary>
+
+| Method   | Path                                     | Access   | Description                 |
+| -------- | ---------------------------------------- | -------- | --------------------------- |
+| `POST`   | `/restaurants/:restaurantId/reviews`     | Customer | Add a rating with a comment |
+| `GET`    | `/restaurants/:restaurantId/reviews`     | Public   | List a restaurant's reviews |
+| `DELETE` | `/restaurants/:restaurantId/reviews/:id` | `ADMIN`  | Delete a review             |
+
+</details>
+
+<details>
+<summary><b>Subscriptions & billing</b> – <code>/subscriptions</code>, <code>/billing</code></summary>
+
+| Method | Path                                          | Access  | Description                                |
+| ------ | --------------------------------------------- | ------- | ------------------------------------------ |
+| `POST` | `/subscriptions/:restaurantId`                | `ADMIN` | Create a subscription for a restaurant     |
+| `PUT`  | `/subscriptions/:id/activate`                 | `ADMIN` | Activate a subscription                    |
+| `PUT`  | `/subscriptions/:id/expire`                   | `ADMIN` | Expire a subscription                      |
+| `GET`  | `/billing/restaurants`                        | `OWNER` | Billing overview for all owned restaurants |
+| `GET`  | `/billing/restaurants/:restaurantId/current`  | `OWNER` | Current plan of a restaurant               |
+| `GET`  | `/billing/restaurants/:restaurantId/payments` | `OWNER` | Payment history (paginated)                |
+| `POST` | `/billing/restaurants/:restaurantId/checkout` | `OWNER` | Start a Stripe Checkout session            |
+
+</details>
+
+<details>
+<summary><b>Stripe, emails, health</b></summary>
+
+| Method | Path                                    | Access           | Description                            |
+| ------ | --------------------------------------- | ---------------- | -------------------------------------- |
+| `POST` | `/stripe/webhook`                       | Stripe signature | Stripe webhook receiver                |
+| `GET`  | `/stripe/test`                          | Public           | Check the Stripe connection            |
+| `GET`  | `/emails`                               | Public           | Sent email log (paginated)             |
+| `GET`  | `/emails/:id`                           | Public           | Get a logged email                     |
+| `POST` | `/emails/subscription-payment`          | Public           | Send a test subscription payment email |
+| `POST` | `/emails/subscription-payment-reminder` | Public           | Send a test payment reminder email     |
+| `POST` | `/emails/table-reservation`             | Public           | Send a test reservation email          |
+| `GET`  | `/health`                               | Public           | Postgres and Redis health check        |
+
+</details>
 
 ## Project structure
 

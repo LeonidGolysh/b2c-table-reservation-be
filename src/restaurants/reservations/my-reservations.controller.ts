@@ -1,11 +1,13 @@
 import { Controller, Get, Query, Req, UseGuards } from '@nestjs/common';
 import { ReservationsService } from './reservations.service';
 import {
+  ApiBadRequestResponse,
   ApiBearerAuth,
-  ApiOkResponse,
+  ApiForbiddenResponse,
   ApiOperation,
   ApiQuery,
   ApiTags,
+  ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { ResponseReservationDto } from './dto/response-reservation.dto';
 import { ApiPaginatedResponse } from 'src/common/decorator/api-paginated-response.decorator';
@@ -20,11 +22,22 @@ import { PaginatedResponse } from 'src/common/interface/paginated-response.inter
 export class MyReservatiosController {
   constructor(private readonly reservationsService: ReservationsService) {}
 
-  @ApiOperation({ summary: 'Get all reservations for a registered user' })
-  @ApiOkResponse({ type: ResponseReservationDto })
-  @ApiPaginatedResponse(ResponseReservationDto)
-  @ApiQuery({ name: 'page', required: false, type: Number })
-  @ApiQuery({ name: 'limit', required: false, type: Number })
+  @ApiOperation({
+    summary: 'Get my reservations',
+    description:
+      'Returns reservations linked to the authenticated customer account, newest first. Only reservations created while logged in are linked; guest reservations made without a token are not included. Available to customer accounts only.',
+  })
+  @ApiPaginatedResponse(
+    ResponseReservationDto,
+    'Reservations retrieved successfully',
+  )
+  @ApiQuery({ name: 'page', required: false, type: Number, example: 1 })
+  @ApiQuery({ name: 'limit', required: false, type: Number, example: 10 })
+  @ApiBadRequestResponse({ description: 'Invalid pagination parameters' })
+  @ApiUnauthorizedResponse({ description: 'User is not authenticated' })
+  @ApiForbiddenResponse({
+    description: 'Only customer accounts can access this endpoint',
+  })
   @UseGuards(JwtAuthGuard, CustomerGuard)
   @ApiBearerAuth()
   @Get('my')
