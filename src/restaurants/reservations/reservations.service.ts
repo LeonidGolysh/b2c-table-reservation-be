@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -621,5 +622,36 @@ export class ReservationsService {
     });
 
     return toResponseReservationDto(reservation);
+  }
+
+  async findMyReservations(
+    query: PaginationQueryDto,
+    actore: AuthUser,
+  ): Promise<PaginatedResponse<ResponseReservationDto>> {
+    if (actore.kind !== AccountKind.USER) {
+      throw new ForbiddenException(
+        'Only castumers can view their reservations',
+      );
+    }
+
+    const { skip, take } = getPaginationOptions(query);
+
+    const [reservations, total] = await this.reservationQuery(
+      this.dataSource.manager,
+    )
+      .where('reservation.userId = :userId', {
+        userId: actore.userId,
+      })
+      .orderBy('reservation.startTime', 'DESC')
+      .addOrderBy('reservation.id', 'DESC')
+      .skip(skip)
+      .take(take)
+      .getManyAndCount();
+
+    return toPaginatedResponse(
+      reservations.map(toResponseReservationDto),
+      total,
+      query,
+    );
   }
 }
