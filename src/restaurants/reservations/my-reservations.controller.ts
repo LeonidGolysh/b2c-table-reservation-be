@@ -14,8 +14,8 @@ import { ApiPaginatedResponse } from 'src/common/decorator/api-paginated-respons
 import { JwtAuthGuard } from 'src/auth/guards/jwt-auth.guard';
 import { CustomerGuard } from 'src/auth/guards/account-kind.guard';
 import type { RequestWithUser } from 'src/auth/strategies/jwt/interface/user.request.interface';
-import { PaginationQueryDto } from 'src/common/dto/pagination-query.dto';
 import { PaginatedResponse } from 'src/common/interface/paginated-response.interface';
+import { MyReservationsQueryDto } from './dto/my-reservations-query.dto';
 
 @ApiTags('My reservations')
 @Controller('reservations')
@@ -31,6 +31,17 @@ export class MyReservatiosController {
     ResponseReservationDto,
     'Reservations retrieved successfully',
   )
+  @ApiQuery({
+    name: 'restaurant name',
+    required: false,
+    type: String,
+  })
+  @ApiQuery({
+    name: 'country',
+    required: false,
+    type: String,
+  })
+  @ApiQuery({ name: 'city', required: false, type: String })
   @ApiQuery({ name: 'page', required: false, type: Number, example: 1 })
   @ApiQuery({ name: 'limit', required: false, type: Number, example: 10 })
   @ApiBadRequestResponse({ description: 'Invalid pagination parameters' })
@@ -42,7 +53,7 @@ export class MyReservatiosController {
   @ApiBearerAuth()
   @Get('my')
   async getMyReservations(
-    @Query() query: PaginationQueryDto,
+    @Query() query: MyReservationsQueryDto,
     @Req() req: RequestWithUser,
   ): Promise<PaginatedResponse<ResponseReservationDto>> {
     return this.reservationsService.findMyReservations(query, req.user);

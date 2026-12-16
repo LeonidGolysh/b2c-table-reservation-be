@@ -30,6 +30,7 @@ import { RestaurantsService } from '../restaurants.service';
 import type { AuthUser } from 'src/auth/strategies/jwt/interface/user.request.interface';
 import { User } from 'src/users/user.entity';
 import { AccountKind } from 'src/auth/enum/account-kind.enum';
+import { MyReservationsQueryDto } from './dto/my-reservations-query.dto';
 
 const DEFAULT_DURATION_MINUTES = 120;
 const DEFAULT_BUFFER_MINUTES = 60;
@@ -305,6 +306,7 @@ export class ReservationsService {
       .getRepository(Reservation)
       .createQueryBuilder('reservation')
       .innerJoinAndSelect('reservation.restaurant', 'restaurant')
+      .leftJoinAndSelect('restaurant.addresses', 'addresses')
       .leftJoinAndSelect('reservation.reservationTables', 'reservationTables')
       .leftJoinAndSelect('reservationTables.restaurantTable', 'table');
   }
@@ -625,10 +627,10 @@ export class ReservationsService {
   }
 
   async findMyReservations(
-    query: PaginationQueryDto,
-    actore: AuthUser,
+    query: MyReservationsQueryDto,
+    actor: AuthUser,
   ): Promise<PaginatedResponse<ResponseReservationDto>> {
-    if (actore.kind !== AccountKind.USER) {
+    if (actor.kind !== AccountKind.USER) {
       throw new ForbiddenException(
         'Only castumers can view their reservations',
       );
@@ -636,12 +638,32 @@ export class ReservationsService {
 
     const { skip, take } = getPaginationOptions(query);
 
-    const [reservations, total] = await this.reservationQuery(
-      this.dataSource.manager,
-    )
-      .where('reservation.userId = :userId', {
-        userId: actore.userId,
-      })
+    const db = this.reservationQuery(this.dataSource.manager).where(
+      'reservation.userId = :userId',
+      {
+        userId: actor.userId,
+      },
+    );
+
+    if (query.restaurantName) {
+      db.andWhere('restaurant.name ILIKE :restaurantName', {
+        restaurantName: `%${query.restaurantName.trim()}`,
+      });
+    }
+
+    if (query.country) {
+      db.andWhere('addresses.country ILIKE :country', {
+        country: `%${query.country.trim()}`,
+      });
+    }
+
+    if (query.city) {
+      db.andWhere('addresses.city ILIKE :city', {
+        city: `%${query.city.trim()}`,
+      });
+    }
+
+    const [reservations, total] = await db
       .orderBy('reservation.startTime', 'DESC')
       .addOrderBy('reservation.id', 'DESC')
       .skip(skip)
