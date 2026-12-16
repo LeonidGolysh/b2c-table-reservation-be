@@ -19,7 +19,7 @@ import { MyReservationsQueryDto } from './dto/my-reservations-query.dto';
 
 @ApiTags('My reservations')
 @Controller('reservations')
-export class MyReservatiosController {
+export class MyReservationsController {
   constructor(private readonly reservationsService: ReservationsService) {}
 
   @ApiOperation({
@@ -32,7 +32,7 @@ export class MyReservatiosController {
     'Reservations retrieved successfully',
   )
   @ApiQuery({
-    name: 'restaurant name',
+    name: 'restaurantName',
     required: false,
     type: String,
   })

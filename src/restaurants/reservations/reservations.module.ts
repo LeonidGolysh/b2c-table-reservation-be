@@ -8,7 +8,7 @@ import { ReservationsService } from './reservations.service';
 import { ReservationsController } from './reservations.controller';
 import { MailModule } from 'src/mail/mail.module';
 import { RestaurantsModule } from '../restaurants.module';
-import { MyReservatiosController } from './my-reservations.controller';
+import { MyReservationsController } from './my-reservations.controller';
 
 @Module({
   imports: [
@@ -21,7 +21,7 @@ import { MyReservatiosController } from './my-reservations.controller';
     MailModule,
     RestaurantsModule,
   ],
-  controllers: [ReservationsController, MyReservatiosController],
+  controllers: [ReservationsController, MyReservationsController],
   providers: [ReservationsService],
   exports: [ReservationsService],
 })

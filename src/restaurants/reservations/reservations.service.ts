@@ -31,6 +31,7 @@ import { User } from 'src/users/user.entity';
 import { AccountKind } from 'src/auth/enum/account-kind.enum';
 import { MyReservationsQueryDto } from './dto/my-reservations-query.dto';
 import { GetReservationsQueryDto } from './dto/get-reservations-query.dto';
+import { andWhereContains } from 'src/common/utils/query-filter.util';
 
 const DEFAULT_DURATION_MINUTES = 120;
 const DEFAULT_BUFFER_MINUTES = 60;
@@ -96,38 +97,40 @@ export class ReservationsService {
 
     const { skip, take } = getPaginationOptions(query);
 
-    const db = this.reservationQuery(this.dataSource.manager).where(
+    const qb = this.reservationQuery(this.dataSource.manager).where(
       'restaurant.id = :restaurantId',
       { restaurantId },
     );
 
-    if (query.customerName?.trim()) {
-      db.andWhere('reservation.customerName ILIKE :customerName', {
-        customerName: `%${query.customerName.trim()}%`,
-      });
-    }
-
-    if (query.customerLastName?.trim()) {
-      db.andWhere('reservation.customerLastName ILIKE :customerLastName', {
-        customerLastName: `%${query.customerLastName.trim()}%`,
-      });
-    }
-
-    if (query.customerPhone?.trim()) {
-      db.andWhere('reservation.customerPhone LIKE :customerPhone', {
-        customerPhone: `%${query.customerPhone.trim()}%`,
-      });
-    }
-
-    if (query.customerEmail?.trim()) {
-      db.andWhere('reservation.customerEmail ILIKE :customerEmail', {
-        customerEmail: `%${query.customerEmail.trim()}%`,
-      });
-    }
+    andWhereContains(
+      qb,
+      'reservation.customerName',
+      'customerName',
+      query.customerName,
+    );
+    andWhereContains(
+      qb,
+      'reservation.customerLastName',
+      'customerLastName',
+      query.customerLastName,
+    );
+    andWhereContains(
+      qb,
+      'reservation.customerPhone',
+      'customerPhone',
+      query.customerPhone,
+      'LIKE',
+    );
+    andWhereContains(
+      qb,
+      'reservation.customerEmail',
+      'customerEmail',
+      query.customerEmail,
+    );
 
     // skip/take (not offset/limit) so TypeORM paginates by reservation,
     // not by joined table rows.
-    const [reservations, total] = await db
+    const [reservations, total] = await qb
       .orderBy('reservation.startTime', 'ASC')
       .addOrderBy('reservation.id', 'ASC')
       .skip(skip)
@@ -332,7 +335,6 @@ export class ReservationsService {
       .getRepository(Reservation)
       .createQueryBuilder('reservation')
       .innerJoinAndSelect('reservation.restaurant', 'restaurant')
-      .leftJoinAndSelect('restaurant.addresses', 'addresses')
       .leftJoinAndSelect('reservation.reservationTables', 'reservationTables')
       .leftJoinAndSelect('reservationTables.restaurantTable', 'table');
   }
@@ -658,38 +660,32 @@ export class ReservationsService {
   ): Promise<PaginatedResponse<ResponseReservationDto>> {
     if (actor.kind !== AccountKind.USER) {
       throw new ForbiddenException(
-        'Only castumers can view their reservations',
+        'Only customers can view their reservations',
       );
     }
 
     const { skip, take } = getPaginationOptions(query);
 
-    const db = this.reservationQuery(this.dataSource.manager).where(
+    const qb = this.reservationQuery(this.dataSource.manager).where(
       'reservation.userId = :userId',
-      {
-        userId: actor.userId,
-      },
+      { userId: actor.userId },
     );
 
-    if (query.restaurantName) {
-      db.andWhere('restaurant.name ILIKE :restaurantName', {
-        restaurantName: `%${query.restaurantName.trim()}%`,
-      });
+    andWhereContains(
+      qb,
+      'restaurant.name',
+      'restaurantName',
+      query.restaurantName,
+    );
+
+    // Join addresses only to filter by them; the response doesn't include them.
+    if (query.country || query.city) {
+      qb.innerJoin('restaurant.addresses', 'addresses');
+      andWhereContains(qb, 'addresses.country', 'country', query.country);
+      andWhereContains(qb, 'addresses.city', 'city', query.city);
     }
 
-    if (query.country) {
-      db.andWhere('addresses.country ILIKE :country', {
-        country: `%${query.country.trim()}%`,
-      });
-    }
-
-    if (query.city) {
-      db.andWhere('addresses.city ILIKE :city', {
-        city: `%${query.city.trim()}%`,
-      });
-    }
-
-    const [reservations, total] = await db
+    const [reservations, total] = await qb
       .orderBy('reservation.startTime', 'DESC')
       .addOrderBy('reservation.id', 'DESC')
       .skip(skip)
