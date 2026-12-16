@@ -33,7 +33,6 @@ import { CreateReservationDto } from './dto/create-reservation.dto';
 import { UpdateReservationDto } from './dto/update-reservation.dto';
 import { ResponseReservationDto } from './dto/response-reservation.dto';
 import { UpdateReservationStatusDto } from './dto/update-reservation-status.dto';
-import { PaginationQueryDto } from 'src/common/dto/pagination-query.dto';
 import { PaginatedResponse } from 'src/common/interface/paginated-response.interface';
 import { ApiPaginatedResponse } from 'src/common/decorator/api-paginated-response.decorator';
 import { RolesGuard } from 'src/auth/guards/roles.guard';
@@ -46,6 +45,7 @@ import type {
 } from 'src/auth/strategies/jwt/interface/user.request.interface';
 import { CheckInReservationDto } from './dto/check-in-reservation.dto';
 import { OptionalJwtAuthGuard } from 'src/auth/guards/account-kind.guard';
+import { GetReservationsQueryDto } from './dto/get-reservations-query.dto';
 
 // Guests book without an account; everything else is for the restaurant's
 // owner and employees.
@@ -62,6 +62,10 @@ export class ReservationsController {
     example: 1,
   })
   @ApiPaginatedResponse(ResponseReservationDto)
+  @ApiQuery({ name: 'customerName', required: false, type: String })
+  @ApiQuery({ name: 'customerLastName', required: false, type: String })
+  @ApiQuery({ name: 'customerPhone', required: false, type: String })
+  @ApiQuery({ name: 'customerEmail', required: false, type: String })
   @ApiQuery({ name: 'page', required: false, type: Number })
   @ApiQuery({ name: 'limit', required: false, type: Number })
   @ApiBadRequestResponse({ description: 'Invalid pagination parameters' })
@@ -76,7 +80,7 @@ export class ReservationsController {
   @Get()
   async findAll(
     @Param('restaurantId', ParseIntPipe) restaurantId: number,
-    @Query() query: PaginationQueryDto,
+    @Query() query: GetReservationsQueryDto,
     @CurrentUser() user: AuthUser,
   ): Promise<PaginatedResponse<ResponseReservationDto>> {
     return this.reservationsService.getAll(restaurantId, query, user);

@@ -20,7 +20,6 @@ import { toResponseReservationDto } from './dto/mapper/response-reservation.mapp
 import { MailService } from 'src/mail/mail.service';
 import { createHash, randomBytes } from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
-import { PaginationQueryDto } from 'src/common/dto/pagination-query.dto';
 import {
   getPaginationOptions,
   toPaginatedResponse,
@@ -31,6 +30,7 @@ import type { AuthUser } from 'src/auth/strategies/jwt/interface/user.request.in
 import { User } from 'src/users/user.entity';
 import { AccountKind } from 'src/auth/enum/account-kind.enum';
 import { MyReservationsQueryDto } from './dto/my-reservations-query.dto';
+import { GetReservationsQueryDto } from './dto/get-reservations-query.dto';
 
 const DEFAULT_DURATION_MINUTES = 120;
 const DEFAULT_BUFFER_MINUTES = 60;
@@ -89,19 +89,45 @@ export class ReservationsService {
 
   async getAll(
     restaurantId: number,
-    query: PaginationQueryDto,
+    query: GetReservationsQueryDto,
     actor: AuthUser,
   ): Promise<PaginatedResponse<ResponseReservationDto>> {
     await this.restaurantsService.findAccessibleOrThrow(restaurantId, actor);
 
     const { skip, take } = getPaginationOptions(query);
 
+    const db = this.reservationQuery(this.dataSource.manager).where(
+      'restaurant.id = :restaurantId',
+      { restaurantId },
+    );
+
+    if (query.customerName?.trim()) {
+      db.andWhere('reservation.customerName ILIKE :customerName', {
+        customerName: `%${query.customerName.trim()}%`,
+      });
+    }
+
+    if (query.customerLastName?.trim()) {
+      db.andWhere('reservation.customerLastName ILIKE :customerLastName', {
+        customerLastName: `%${query.customerLastName.trim()}%`,
+      });
+    }
+
+    if (query.customerPhone?.trim()) {
+      db.andWhere('reservation.customerPhone LIKE :customerPhone', {
+        customerPhone: `%${query.customerPhone.trim()}%`,
+      });
+    }
+
+    if (query.customerEmail?.trim()) {
+      db.andWhere('reservation.customerEmail ILIKE :customerEmail', {
+        customerEmail: `%${query.customerEmail.trim()}%`,
+      });
+    }
+
     // skip/take (not offset/limit) so TypeORM paginates by reservation,
     // not by joined table rows.
-    const [reservations, total] = await this.reservationQuery(
-      this.dataSource.manager,
-    )
-      .where('restaurant.id = :restaurantId', { restaurantId })
+    const [reservations, total] = await db
       .orderBy('reservation.startTime', 'ASC')
       .addOrderBy('reservation.id', 'ASC')
       .skip(skip)
@@ -647,19 +673,19 @@ export class ReservationsService {
 
     if (query.restaurantName) {
       db.andWhere('restaurant.name ILIKE :restaurantName', {
-        restaurantName: `%${query.restaurantName.trim()}`,
+        restaurantName: `%${query.restaurantName.trim()}%`,
       });
     }
 
     if (query.country) {
       db.andWhere('addresses.country ILIKE :country', {
-        country: `%${query.country.trim()}`,
+        country: `%${query.country.trim()}%`,
       });
     }
 
     if (query.city) {
       db.andWhere('addresses.city ILIKE :city', {
-        city: `%${query.city.trim()}`,
+        city: `%${query.city.trim()}%`,
       });
     }
 
