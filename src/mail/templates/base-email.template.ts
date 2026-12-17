@@ -15,6 +15,8 @@ export interface EmailContent {
   outro?: string;
   qrCodeCid?: string;
   fallbackUrl?: string;
+  actionText?: string;
+  actionUrl?: string;
 }
 
 // Shared layout for all outgoing emails: greeting, intro, a list of details,
@@ -30,6 +32,8 @@ export function renderEmail(content: EmailContent): RenderedEmail {
     outro,
     qrCodeCid,
     fallbackUrl,
+    actionText,
+    actionUrl,
   } = content;
 
   const greeting = `Hello${customerName ? ` ${customerName}` : ''},`;
@@ -41,6 +45,7 @@ export function renderEmail(content: EmailContent): RenderedEmail {
     intro,
     '',
     ...details.map(({ label, value }) => `${label}: ${value}`),
+    ...(actionUrl ? ['', `${actionText ?? 'Open link'}: ${actionUrl}`] : []),
     ...(outro ? ['', outro] : []),
     ...(fallbackUrl ? ['', `Check-in link: ${fallbackUrl}`] : []),
     '',
@@ -67,6 +72,29 @@ export function renderEmail(content: EmailContent): RenderedEmail {
         </ul>
 
         ${outro ? `<p>${escapeHtml(outro)}</p>\n\n        ` : ''}<p>${signOff}</p>
+
+        ${
+          actionUrl
+            ? `
+            <div style="text-align:center;margin:24px 0;">
+              <a
+                href="${escapeHtml(actionUrl)}"
+                style="
+                  display:inline-block;
+                  padding:12px 24px;
+                  background-color:#2563eb;
+                  color:#ffffff;
+                  text-decoration:none;
+                  border-radius:6px;
+                  font-weight:bold;
+                "
+              >
+                ${escapeHtml(actionText ?? 'Open link')}
+              </a>
+            </div>
+          `
+            : ''
+        }
 
         ${
           qrCodeCid

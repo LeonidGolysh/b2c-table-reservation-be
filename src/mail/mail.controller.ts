@@ -17,6 +17,7 @@ import { PaginatedResponse } from 'src/common/interface/paginated-response.inter
 import { ApiPaginatedResponse } from 'src/common/decorator/api-paginated-response.decorator';
 import { EmailResponseDto } from './dto/email-response.dto';
 import { PaginationQueryDto } from 'src/common/dto/pagination-query.dto';
+import { ForgotPasswordDto } from 'src/auth/dto/forgot-password.dto';
 
 @ApiTags('Email notifications')
 @Controller('emails')
@@ -84,6 +85,25 @@ export class MailController {
 
     return {
       message: 'Table reservation email sent',
+    };
+  }
+
+  @Post('forgot-password')
+  async sendPasswordResetEmail(@Body() dto: ForgotPasswordDto) {
+    const resetUrl =
+      `${this.configService.getOrThrow<string>('FRONTEND_URL')}` +
+      `/reset-password?token=test-token`;
+
+    const expiresInMinutes = 30;
+
+    await this.mailService.sendPasswordResetEmail({
+      email: dto.email,
+      resetUrl: resetUrl.toString(),
+      expiresInMinutes,
+    });
+
+    return {
+      message: 'Reset email sent',
     };
   }
 }

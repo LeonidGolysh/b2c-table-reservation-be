@@ -8,6 +8,7 @@ import {
 } from 'typeorm';
 import { Review } from '../reviews/review.entity';
 import { Reservation } from '../restaurants/reservations/entity/reservation.entity';
+import { PasswordResetToken } from '../auth/entity/password-reset-token.entity';
 
 @Entity('users')
 export class User {
@@ -40,4 +41,7 @@ export class User {
 
   @OneToMany(() => Reservation, (reservation) => reservation.user)
   reservations: Reservation[];
+
+  @OneToMany(() => PasswordResetToken, (reset) => reset.user)
+  resetToken: PasswordResetToken[];
 }
