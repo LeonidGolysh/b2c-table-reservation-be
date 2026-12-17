@@ -6,6 +6,7 @@ Built with NestJS, PostgreSQL, Redis/BullMQ and Stripe.
 
 ## Features
 
+- **Password reset** – customers can request a one-time reset link by email (valid for 30 minutes) and set a new password with it.
 - **Two account types** – guests (`users`) and business accounts (`workers`) live in separate tables with separate auth endpoints. The JWT carries the account kind, so every access check looks at both kind and id.
 - **Worker roles** – `ADMIN` (platform admin, created by a seed script), `OWNER`, `MANAGER`, `STAFF`.
 - **Restaurants** – onboarding flow (`IN_PROGRESS -> PAYMENT_PENDING -> COMPLETED`), addresses, tables, employees and guest reviews.
@@ -116,7 +117,7 @@ Use the **Authorize** button with a token from one of the login endpoints.
 
 | Resource                                   | Description                                         |
 | ------------------------------------------ | --------------------------------------------------- |
-| `/auth`                                    | Guest register / login / me                         |
+| `/auth`                                    | Guest register / login / me / password reset        |
 | `/auth/business`                           | Business (worker) register / login / me             |
 | `/users`                                   | Guest user management                               |
 | `/restaurants`                             | Restaurants and addresses                           |
@@ -146,6 +147,10 @@ Access legend: **Public** – no token; **Customer** – guest account (`users`)
 | `POST` | `/auth/business/register` | Public   | Register a restaurant owner                           |
 | `POST` | `/auth/business/login`    | Public   | Log in as a business account (owner, employee, admin) |
 | `GET`  | `/auth/business/me`       | Worker   | Current business account profile                      |
+| `POST` | `/auth/forgot-password`   | Public   | Email a password reset link to a customer             |
+| `POST` | `/auth/reset-password`    | Public   | Set a new password with a reset token                 |
+
+**Password reset flow:** `forgot-password` takes `{ "email": "..." }` and always succeeds, so it does not reveal which emails are registered. If a customer account exists, the API generates a random token, stores only its SHA-256 hash (valid for 30 minutes, any earlier unused tokens are invalidated) and emails a link to `${FRONTEND_URL}/reset-password?token=<token>`. The frontend sends `{ "token": "<token>", "newPassword": "..." }` to `reset-password`; the token works once, and an invalid, expired or used token returns `400`. Business accounts (`workers`) are not covered.
 
 </details>
 

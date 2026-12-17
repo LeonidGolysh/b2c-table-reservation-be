@@ -8,12 +8,17 @@ import { JwtModule } from '@nestjs/jwt';
 import { JwtService } from './strategies/jwt/jwt.service';
 import { JWT_SECRET } from './auth.constant';
 import type ms from 'ms';
+import { MailModule } from 'src/mail/mail.module';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { PasswordResetToken } from './entity/password-reset-token.entity';
 
 @Module({
   imports: [
     UsersModule,
     WorkersModule,
     PassportModule,
+    MailModule,
+    TypeOrmModule.forFeature([PasswordResetToken]),
     JwtModule.register({
       secret: JWT_SECRET,
       signOptions: {

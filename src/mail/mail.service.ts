@@ -25,6 +25,8 @@ import {
   toPaginatedResponse,
 } from 'src/common/utils/pagination.util';
 import { EmailResponseDto } from './dto/email-response.dto';
+import { PasswordResetEmail } from './interface/password-reset-email.interface';
+import { passwordResetEmailTemplate } from './templates/password-reset-email.template';
 
 @Injectable()
 export class MailService implements OnModuleInit {
@@ -178,6 +180,17 @@ export class MailService implements OnModuleInit {
       email,
       reservationEmailTemplate({ ...content, qrCode }),
       EmailType.RESERVATION,
+    );
+  }
+
+  async sendPasswordResetEmail({
+    email,
+    ...content
+  }: PasswordResetEmail): Promise<void> {
+    await this.send(
+      email,
+      passwordResetEmailTemplate(content),
+      EmailType.RESET_PASSWORD,
     );
   }
 }
